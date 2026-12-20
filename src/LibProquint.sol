@@ -11,6 +11,7 @@ pragma solidity ^0.8.30;
 library LibProquint {
     error InvalidCharacter();
     error InvalidDNSName();
+    error InvalidLength();
 
     bytes32 private constant CONSONANT_LOOKUP = 0x62646667686A6B6C6D6E70727374767A00000000000000000000000000000000;
     bytes32 private constant VOWEL_LOOKUP = 0x61696F7500000000000000000000000000000000000000000000000000000000;
@@ -258,9 +259,9 @@ library LibProquint {
      * @return node ERC-137 namehash (`bytes32(0)` for root `hex"00"`).
      */
     function namehash(bytes memory dns) internal pure returns (bytes32 node) {
-        bool ok = false;
         assembly ("memory-safe") {
             let total := mload(dns)
+            let ok := 0
             if total {
                 let base := add(dns, 0x20)
                 let end := add(base, total)
@@ -291,7 +292,138 @@ library LibProquint {
                     }
                 }
             }
+            if iszero(ok) {
+                mstore(0x00, 0x759445e1) // `InvalidDNSName()`
+                revert(0x1c, 0x04)
+            }
         }
-        if (!ok) revert InvalidDNSName();
+    }
+
+    /**
+     * @notice Encode arbitrary even-length bytes into an ordered MSB-first proquint string.
+     * @dev No `P1 <= P2` sorting — strictly preserves input word order (matches Wilkerson 2009,
+     *      IETF `draft-rayner-proquint-11`, and IPFS Multibase `p`). Reverts `InvalidLength` on
+     *      odd byte length.
+     * @param data Even-length byte payload.
+     * @return out Hyphen-separated proquint string (`""` for empty input).
+     */
+    function encodeBytes(bytes memory data) internal pure returns (string memory out) {
+        assembly ("memory-safe") {
+            let len := mload(data)
+            if and(len, 1) {
+                mstore(0x00, 0x947d5a84) // `InvalidLength()`
+                revert(0x1c, 0x04)
+            }
+            out := mload(0x40)
+            if iszero(len) {
+                mstore(out, 0)
+                mstore(0x40, add(out, 0x20))
+            }
+            if len {
+                let words := shr(1, len)
+                let outLen := sub(mul(words, 6), 1)
+                mstore(out, outLen)
+                mstore(0x40, add(out, and(add(outLen, 0x3f), not(0x1f))))
+                let c := CONSONANT_LOOKUP
+                let v := VOWEL_LOOKUP
+                let src := add(data, 0x20)
+                let end := add(src, len)
+                let dst := add(out, 0x20)
+                for {} lt(src, end) {
+                    src := add(src, 2)
+                    dst := add(dst, 6)
+                } {
+                    let n := shr(240, mload(src))
+                    mstore(
+                        dst,
+                        shl(
+                            208,
+                            or(
+                                shl(40, byte(shr(12, n), c)),
+                                or(
+                                    shl(32, byte(and(shr(10, n), 0x03), v)),
+                                    or(
+                                        shl(24, byte(and(shr(6, n), 0x0f), c)),
+                                        or(
+                                            shl(16, byte(and(shr(4, n), 0x03), v)),
+                                            or(shl(8, byte(and(n, 0x0f), c)), 0x2d)
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                }
+                mstore8(add(add(out, 0x20), outLen), 0)
+            }
+        }
+    }
+
+    /**
+     * @notice Decode an ordered hyphen-separated proquint string back into raw bytes.
+     * @dev Inverse of `encodeBytes` (no `P1 <= P2` sorting). Reverts `InvalidLength` when
+     *      non-empty and `(len + 1) % 6 != 0`; reverts `InvalidCharacter` on any bad byte or
+     *      separator.
+     * @param input ASCII proquint bytes (`""` for empty output).
+     * @return out Decoded even-length bytes.
+     */
+    function decodeBytes(bytes memory input) internal pure returns (bytes memory out) {
+        assembly ("memory-safe") {
+            let len := mload(input)
+            out := mload(0x40)
+            if iszero(len) {
+                mstore(out, 0)
+                mstore(0x40, add(out, 0x20))
+            }
+            if len {
+                let adj := add(len, 1)
+                if mod(adj, 6) {
+                    mstore(0x00, 0x947d5a84) // `InvalidLength()`
+                    revert(0x1c, 0x04)
+                }
+                let outLen := shl(1, div(adj, 6))
+                mstore(out, outLen)
+                mstore(0x40, add(out, and(add(outLen, 0x3f), not(0x1f))))
+                let c := CONSONANT_MASK
+                let v := VOWEL_MASK
+                let a := DECODE_LOOKUP
+                let src := add(input, 0x20)
+                let dst := add(out, 0x20)
+                let dstEnd := add(dst, outLen)
+                let ok := 1
+                for {} lt(dst, dstEnd) {
+                    src := add(src, 6)
+                    dst := add(dst, 2)
+                } {
+                    let w := mload(src)
+                    let b0 := byte(0, w)
+                    let b1 := byte(1, w)
+                    let b2 := byte(2, w)
+                    let b3 := byte(3, w)
+                    let b4 := byte(4, w)
+                    let sepOk := or(eq(add(dst, 2), dstEnd), eq(byte(5, w), 0x2d))
+                    if iszero(
+                        and(
+                            1,
+                            and(sepOk, and(and(shr(b0, c), and(shr(b2, c), shr(b4, c))), and(shr(b1, v), shr(b3, v))))
+                        )
+                    ) {
+                        ok := 0
+                        break
+                    }
+                    let h :=
+                        add(
+                            add(shl(12, byte(sub(b0, 97), a)), shl(10, byte(sub(b1, 97), a))),
+                            add(shl(6, byte(sub(b2, 97), a)), add(shl(4, byte(sub(b3, 97), a)), byte(sub(b4, 97), a)))
+                        )
+                    mstore8(dst, shr(8, h))
+                    mstore8(add(dst, 1), h)
+                }
+                if iszero(ok) {
+                    mstore(0x00, 0x312a9f56) // `InvalidCharacter()`
+                    revert(0x1c, 0x04)
+                }
+            }
+        }
     }
 }

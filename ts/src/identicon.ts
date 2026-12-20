@@ -97,14 +97,14 @@ function _svg(fullName: string, hexId: string, owner: string | bigint): string {
   const { blockies, bgColor } = fragment(owner);
   return (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" style="user-select:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">' +
-    "<style>text{fill:#fff;font-weight:700;text-anchor:middle;stroke:#000;stroke-width:6px;stroke-linejoin:round;paint-order:stroke fill;filter:drop-shadow(0 3px 4px #0009)}" +
-    ".nm{font-size:120px;text-transform:uppercase}.id{font-size:60px;dominant-baseline:central}</style>" +
+    "<style>text{fill:#fff;font-weight:700;text-anchor:middle;stroke:#000;stroke-width:10px;stroke-linejoin:round;paint-order:stroke fill;filter:drop-shadow(0 3px 4px #0009)}" +
+    ".n{font-size:120px;text-transform:uppercase}.i{font-size:60px;dominant-baseline:central}</style>" +
     `<rect width="1000" height="1000" fill="${bgColor}"/>` +
-    '<g transform="translate(100 75) scale(100)" shape-rendering="crispEdges">' +
+    '<g transform="translate(100 80) scale(100)" shape-rendering="crispEdges">' +
     blockies +
     "</g>" +
-    `<text x="500" y="825" textLength="400" lengthAdjust="spacingAndGlyphs" class="id">${hexId}</text>` +
-    `<text x="500" y="975" textLength="808" lengthAdjust="spacingAndGlyphs" class="nm">${fullName}</text></svg>`
+    `<text x="500" y="835" textLength="400" lengthAdjust="spacingAndGlyphs" class="i">${hexId}</text>` +
+    `<text x="500" y="985" textLength="805" lengthAdjust="spacingAndGlyphs" class="n">${fullName}</text></svg>`
   );
 }
 

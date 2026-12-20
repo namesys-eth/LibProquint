@@ -80,6 +80,14 @@ contract LibProquintHarness {
         return LibProquint.namehash(dns);
     }
 
+    function encodeBytes(bytes memory data) external pure returns (string memory) {
+        return LibProquint.encodeBytes(data);
+    }
+
+    function decodeBytes(bytes memory input) external pure returns (bytes memory) {
+        return LibProquint.decodeBytes(input);
+    }
+
     function namehashBaseline(bytes11 label) external pure returns (bytes32) {
         return LibProquintBaseline.namehash(label);
     }

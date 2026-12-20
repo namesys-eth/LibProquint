@@ -33,7 +33,7 @@ test("tokenURI matches Solidity byte-for-byte", () => {
 test("crispEdges on the Blockies <g> only, not the root <svg>", () => {
   const { id, owner } = identicons[0];
   const svg = generate(Number(id), owner);
-  assert.ok(svg.includes('<g transform="translate(100 75) scale(100)" shape-rendering="crispEdges">'));
+  assert.ok(svg.includes('<g transform="translate(100 80) scale(100)" shape-rendering="crispEdges">'));
   // The root <svg> tag (background rect + text) must keep default smoothing.
   assert.ok(!svg.slice(0, svg.indexOf(">")).includes("shape-rendering"));
 });

@@ -17,6 +17,8 @@ export {
   randomId,
   randomProquint,
   dnsEncode,
+  encodeBytes,
+  decodeBytes,
 } from "./proquint.ts";
 
 export {

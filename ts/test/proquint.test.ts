@@ -15,9 +15,11 @@ import {
   coerce,
   coerceQuint,
   decode,
+  decodeBytes,
   decodeQuint,
   dnsEncode,
   encode,
+  encodeBytes,
   encodeQuint,
   InvalidCharacterError,
   isSymmetric,
@@ -296,7 +298,61 @@ test("dnsEncode produces ENSIP-10 DNS wire format and rejects invalid names", ()
     dnsEncode("vital.babad-lusab.eth"),
     new Uint8Array([5, ...Buffer.from("vital"), 11, ...Buffer.from("babad-lusab"), 3, ...Buffer.from("eth"), 0]),
   );
+  // hyphenated 3-quint vs dotted sub.base have equal 19-byte wire length but distinct bytes
+  const w3 = dnsEncode("vital-babad-lusab");
+  const wSub = dnsEncode("vital.babad-lusab");
+  assert.equal(w3.length, 19);
+  assert.equal(wSub.length, 19);
+  assert.notDeepEqual(w3, wSub);
+  // 4-label tree
+  assert.deepEqual(
+    dnsEncode("a.b.babad-lusab.eth"),
+    new Uint8Array([1, 97, 1, 98, 11, ...Buffer.from("babad-lusab"), 3, ...Buffer.from("eth"), 0]),
+  );
+  // 255-byte label accepted, 256-byte label rejected, multi-byte UTF-8 measured in bytes
+  assert.equal(dnsEncode("a".repeat(255)).length, 257);
+  assert.equal(dnsEncode("é".repeat(127)).length, 256); // 254 UTF-8 bytes + len + NUL
+  assert.throws(() => dnsEncode("é".repeat(128)), InvalidCharacterError); // 256 UTF-8 bytes
   for (const bad of [".a", "a.", "a..b", "a".repeat(256)]) {
     assert.throws(() => dnsEncode(bad), InvalidCharacterError, `dnsEncode(${bad.length} chars)`);
+  }
+});
+
+test("encodeBytes / decodeBytes preserve word order across arbitrary even lengths", () => {
+  assert.equal(encodeBytes(new Uint8Array(0)), "");
+  assert.deepEqual(decodeBytes(""), new Uint8Array(0));
+
+  // Unnormalized Wilkerson 2009 order preserved across all 10 IPv4 vectors
+  const specExamples: [string, string][] = [
+    ["127.0.0.1", "lusab-babad"],
+    ["63.84.220.193", "gutih-tugad"],
+    ["63.118.7.35", "gutuk-bisog"],
+    ["140.98.193.141", "mudof-sakat"],
+    ["64.255.6.200", "haguz-biram"],
+    ["128.30.52.45", "mabiv-gibot"],
+    ["147.67.119.2", "natag-lisaf"],
+    ["212.58.253.68", "tibup-zujah"],
+    ["216.35.68.215", "tobog-higil"],
+    ["12.110.110.204", "budov-kuras"],
+  ];
+  for (const [ip, expected] of specExamples) {
+    const raw = new Uint8Array(ip.split(".").map(Number));
+    assert.equal(encodeBytes(raw), expected, `encodeBytes(${ip})`);
+    assert.deepEqual(decodeBytes(expected), raw, `decodeBytes(${expected})`);
+  }
+
+  // 2, 6, 20, and 32-byte round-trips
+  assert.equal(encodeBytes(new Uint8Array([0x7f, 0x00])), "lusab");
+  assert.equal(encodeBytes(Buffer.from("deadbeef1234", "hex")), "tupot-ruroz-damuh");
+  for (const len of [2, 4, 6, 20, 32]) {
+    const buf = crypto.getRandomValues(new Uint8Array(len));
+    assert.deepEqual(decodeBytes(encodeBytes(buf)), buf, `round-trip ${len}B`);
+  }
+
+  // Invalid lengths, separators, and characters
+  assert.throws(() => encodeBytes(new Uint8Array([1])), InvalidCharacterError);
+  assert.throws(() => encodeBytes(new Uint8Array([1, 2, 3])), InvalidCharacterError);
+  for (const bad of ["baba", "babab-", "babab_babab", "aabab-babab", "babab-babab-a"]) {
+    assert.throws(() => decodeBytes(bad), InvalidCharacterError, `decodeBytes(${bad})`);
   }
 });

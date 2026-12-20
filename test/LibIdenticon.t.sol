@@ -22,7 +22,7 @@ contract LibIdenticonTest is Test {
         assertTrue(svg.contains("babab-babad"), "proquint label");
         assertTrue(svg.contains("0x00000001"), "normalized hex ID");
         assertTrue(
-            svg.contains('<g transform="translate(100 75) scale(100)" shape-rendering="crispEdges">'),
+            svg.contains('<g transform="translate(100 80) scale(100)" shape-rendering="crispEdges">'),
             "blockies group is crisp"
         );
         // crispEdges belongs on the Blockies <g> only — the root <svg> (background + text)
@@ -34,24 +34,24 @@ contract LibIdenticonTest is Test {
         assertTrue(svg.contains("filter:drop-shadow(0 3px 4px #0009)"), "text drop-shadow");
         assertFalse(svg.contains('fill="#0008"'), "no scrim rects");
         assertTrue(
-            svg.contains('<text x="500" y="975" textLength="808" lengthAdjust="spacingAndGlyphs" class="nm">'),
+            svg.contains('<text x="500" y="985" textLength="805" lengthAdjust="spacingAndGlyphs" class="n">'),
             "name text spans 8 cells"
         );
         assertTrue(
-            svg.contains('<text x="500" y="825" textLength="400" lengthAdjust="spacingAndGlyphs" class="id">'),
+            svg.contains('<text x="500" y="835" textLength="400" lengthAdjust="spacingAndGlyphs" class="i">'),
             "hex text spans 4 cells"
         );
         assertTrue(svg.contains("<use href="), "blockies mirror");
     }
 
     /**
-     * @dev Hex ID renders `0x` + uppercase digits; `.nm` alone sets `text-transform:uppercase`.
+     * @dev Hex ID renders `0x` + uppercase digits; `.n` alone sets `text-transform:uppercase`.
      */
     function test_Generate_UppercaseHex() public pure {
         string memory svg = LibIdenticon.generate(0xdeadbeef, VITALIK);
         assertTrue(svg.contains("0xBEEFDEAD"), "lowercase x + uppercase hex");
         assertFalse(svg.contains("0xbeefdead"), "no lowercase hex digits");
-        assertTrue(svg.contains(".nm{font-size:120px;text-transform:uppercase}"));
+        assertTrue(svg.contains(".n{font-size:120px;text-transform:uppercase}"));
     }
 
     /**
@@ -207,6 +207,22 @@ contract LibIdenticonTest is Test {
         assertEq(LibIdenticon._num(9999), "9999");
         assertEq(LibIdenticon._num(10000), "10000");
         assertEq(LibIdenticon._num(65535), "65535");
+    }
+
+    /**
+     * @dev Oracles `_num` against Solady `LibString.toString` across all `uint16` values.
+     */
+    function testFuzz_NumMatchesSolady(uint16 v) public pure {
+        assertEq(LibIdenticon._num(v), LibString.toString(v));
+    }
+
+    /**
+     * @dev Oracles `_toHex` against `"0x"` + uppercase Solady `toHexStringNoPrefix`.
+     */
+    function testFuzz_ToHexMatchesSolady(bytes4 id) public pure {
+        string memory expected =
+            string.concat("0x", LibString.upper(LibString.toHexStringNoPrefix(uint256(uint32(id)), 4)));
+        assertEq(LibIdenticon._toHex(id), expected);
     }
 
     function test_DirtyLowerBitsOnTraitHelpers() public pure {

@@ -66,7 +66,7 @@ lib/                                   # forge-std, solady, LibBlockies (submodu
 - After editing `src/`, regenerate `test/data/` (`forge test --match-path
   test/LibProquintArtifacts.t.sol`); CI checks `git diff --exit-code -- test/data`.
 - Keep `shape-rendering="crispEdges"` on the Blockies `<g>` only, `text-transform:uppercase`
-  on `.nm` only, and the 9 `tokenURI` attributes synced across `src/LibIdenticon.sol`,
+  on `.n` only, and the 9 `tokenURI` attributes synced across `src/LibIdenticon.sol`,
   `ts/src/identicon.ts`, and `test/data/identicons.json`.
 
 ## Notes

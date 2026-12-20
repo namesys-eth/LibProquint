@@ -8,8 +8,8 @@ import {LibBlockies} from "LibBlockies/LibBlockies.sol";
 /**
  * @title LibIdenticon
  * @notice Renders a proquint ID as a 1000x1000 SVG badge and ERC-721 `tokenURI` with traits.
- * @dev Blockies identicon centered at `translate(100 75) scale(100)` (`crispEdges` on `<g>`
- *      only), normalized `0x` + uppercase hex ID at y=825, uppercase label at y=975.
+ * @dev Blockies identicon centered at `translate(100 80) scale(100)` (`crispEdges` on `<g>`
+ *      only), normalized `0x` + uppercase hex ID at y=835, uppercase label at y=985.
  */
 library LibIdenticon {
     bytes32 private constant HEX_LOOKUP = "0123456789ABCDEF";
@@ -41,13 +41,7 @@ library LibIdenticon {
      * @return out Leading zero byte count.
      */
     function leadingZeros(bytes4 id) internal pure returns (uint8 out) {
-        return _leadingZeros(LibProquint.normalize(id));
-    }
-
-    /**
-     * @dev Counts leading `0x00` bytes on an already-normalized `bytes4`.
-     */
-    function _leadingZeros(bytes4 n) private pure returns (uint8 out) {
+        bytes4 n = LibProquint.normalize(id);
         assembly ("memory-safe") {
             out := shr(3, clz(or(n, shr(32, not(0)))))
         }
@@ -76,13 +70,7 @@ library LibIdenticon {
      * @return out Difference between the two 16-bit halves (0..65535).
      */
     function distance(bytes4 id) internal pure returns (uint16 out) {
-        return _distance(LibProquint.normalize(id));
-    }
-
-    /**
-     * @dev Half-gap on an already-normalized `bytes4`.
-     */
-    function _distance(bytes4 n) private pure returns (uint16 out) {
+        bytes4 n = LibProquint.normalize(id);
         assembly ("memory-safe") {
             out := sub(and(shr(224, n), 0xffff), shr(240, n))
         }
@@ -113,6 +101,12 @@ library LibIdenticon {
         // Quints are the first and last 5 bytes of the `cvcvc-cvcvc` label — no re-encode.
         string memory p1 = _str(bytes32(label), 5);
         string memory p2 = _str(bytes32(label << 48), 5);
+        uint8 lz;
+        uint16 dist;
+        assembly ("memory-safe") {
+            lz := shr(3, clz(or(id, shr(32, not(0)))))
+            dist := sub(and(shr(224, id), 0xffff), shr(240, id))
+        }
 
         string memory attributes = string.concat(
             '[{"trait_type":"Name","value":"',
@@ -124,7 +118,7 @@ library LibIdenticon {
             '"},{"trait_type":"Palindrome","value":"',
             isPalindrome(label) ? "true" : "false",
             '"},{"display_type":"number","trait_type":"Leading Zeros","value":',
-            _num(_leadingZeros(id)),
+            _num(lz),
             "}"
         );
         attributes = string.concat(
@@ -132,7 +126,7 @@ library LibIdenticon {
             ',{"display_type":"number","trait_type":"Popcount","value":',
             _num(popcount(id)),
             '},{"display_type":"number","trait_type":"Distance","value":',
-            _num(_distance(id)),
+            _num(dist),
             '},{"trait_type":"First Name","value":"',
             p1,
             '"},{"trait_type":"Last Name","value":"',
@@ -158,18 +152,18 @@ library LibIdenticon {
         (string memory blockies, string memory bgColor) = LibBlockies.generateFragment(owner);
         return string.concat(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" style="user-select:none;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">',
-            "<style>text{fill:#fff;font-weight:700;text-anchor:middle;stroke:#000;stroke-width:6px;stroke-linejoin:round;paint-order:stroke fill;filter:drop-shadow(0 3px 4px #0009)}",
-            ".nm{font-size:120px;text-transform:uppercase}.id{font-size:60px;dominant-baseline:central}</style>",
+            "<style>text{fill:#fff;font-weight:700;text-anchor:middle;stroke:#000;stroke-width:10px;stroke-linejoin:round;paint-order:stroke fill;filter:drop-shadow(0 3px 4px #0009)}",
+            ".n{font-size:120px;text-transform:uppercase}.i{font-size:60px;dominant-baseline:central}</style>",
             '<rect width="1000" height="1000" fill="',
             bgColor,
             '"/>',
-            '<g transform="translate(100 75) scale(100)" shape-rendering="crispEdges">',
+            '<g transform="translate(100 80) scale(100)" shape-rendering="crispEdges">',
             blockies,
             "</g>",
-            '<text x="500" y="825" textLength="400" lengthAdjust="spacingAndGlyphs" class="id">',
+            '<text x="500" y="835" textLength="400" lengthAdjust="spacingAndGlyphs" class="i">',
             hexId,
             "</text>",
-            '<text x="500" y="975" textLength="808" lengthAdjust="spacingAndGlyphs" class="nm">',
+            '<text x="500" y="985" textLength="805" lengthAdjust="spacingAndGlyphs" class="n">',
             fullName,
             "</text></svg>"
         );

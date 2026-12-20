@@ -145,6 +145,24 @@ contract LibProquintTest is Test {
             expectedSubEth,
             "dotted sub.base.eth"
         );
+        assertTrue(expected3 != expectedSub, "hyphenated 3-quint differs from dotted sub.base");
+
+        // 4-label tree: a.b.babad-lusab.eth
+        bytes32 bNode = keccak256(abi.encodePacked(baseEthNode, keccak256("b")));
+        bytes32 aNode = keccak256(abi.encodePacked(bNode, keccak256("a")));
+        assertEq(
+            harness.dnsNamehash(
+                abi.encodePacked(uint8(1), "a", uint8(1), "b", uint8(11), "babad-lusab", uint8(3), "eth", uint8(0))
+            ),
+            aNode,
+            "4-label tree"
+        );
+
+        // max-length 255-byte label
+        bytes memory maxLabel = new bytes(255);
+        for (uint256 k; k < 255; k++) maxLabel[k] = "a";
+        bytes32 expectedMax = keccak256(abi.encodePacked(bytes32(0), keccak256(maxLabel)));
+        assertEq(harness.dnsNamehash(abi.encodePacked(uint8(255), maxLabel, uint8(0))), expectedMax, "255-byte label");
     }
 
     function testFuzz_DnsNamehashMatchesSingleLabel(bytes4 id) public view {
@@ -153,7 +171,34 @@ contract LibProquintTest is Test {
         assertEq(harness.dnsNamehash(dns), harness.namehash(label));
     }
 
-    function test_DnsNamehashRevertsInvalid() public {
+    /**
+     * @dev Oracles multi-label DNS wire namehash against recursive ERC-137 hashing.
+     */
+    function testFuzz_DnsNamehashMultiLabel(bytes4 baseId, bytes5 sub1, bytes5 sub2) public view {
+        bytes11 baseLabel = harness.encode(baseId);
+        bytes memory dns = abi.encodePacked(uint8(5), sub1, uint8(5), sub2, uint8(11), baseLabel, uint8(0));
+        bytes32 expected = keccak256(abi.encodePacked(bytes32(0), keccak256(abi.encodePacked(baseLabel))));
+        expected = keccak256(abi.encodePacked(expected, keccak256(abi.encodePacked(sub2))));
+        expected = keccak256(abi.encodePacked(expected, keccak256(abi.encodePacked(sub1))));
+        assertEq(harness.dnsNamehash(dns), expected);
+    }
+
+    /**
+     * @dev Validates `dnsNamehash` accepts iff input is a complete, non-empty null-terminated DNS wire name.
+     */
+    function testFuzz_DnsNamehashValidates(bytes memory raw) public view {
+        bool valid = _isValidDnsName(raw);
+        (bool ok, bytes memory ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.dnsNamehash, (raw)));
+        if (valid) {
+            assertTrue(ok, "rejected valid DNS name");
+        } else {
+            assertFalse(ok, "accepted invalid DNS name");
+            assertEq(ret.length, 4, "bare selector");
+            assertEq(bytes4(ret), LibProquint.InvalidDNSName.selector, "wrong selector");
+        }
+    }
+
+    function test_DnsNamehashRevertsInvalid() public view {
         bytes[5] memory bad = [
             bytes(""),
             bytes(hex"05766974616c"), // missing 0x00 terminator
@@ -162,9 +207,125 @@ contract LibProquintTest is Test {
             bytes(hex"05766974616c0001") // trailing byte after terminator
         ];
         for (uint256 k; k < bad.length; k++) {
-            vm.expectRevert(LibProquint.InvalidDNSName.selector);
-            harness.dnsNamehash(bad[k]);
+            (bool ok, bytes memory ret) =
+                address(harness).staticcall(abi.encodeCall(LibProquintHarness.dnsNamehash, (bad[k])));
+            assertFalse(ok, "should revert");
+            assertEq(ret.length, 4, "bare selector");
+            assertEq(bytes4(ret), LibProquint.InvalidDNSName.selector, "wrong selector");
         }
+    }
+
+    /**
+     * @dev Verifies ordered `encodeBytes`/`decodeBytes` (no `P1 <= P2` sorting).
+     */
+    function test_EncodeDecodeBytes() public view {
+        assertEq(harness.encodeBytes(""), "");
+        assertEq(harness.decodeBytes(""), "");
+
+        assertEq(harness.encodeBytes(hex"7f00"), "lusab");
+        assertEq(harness.decodeBytes("lusab"), hex"7f00");
+
+        // Unnormalized Wilkerson order preserved
+        assertEq(harness.encodeBytes(hex"7f000001"), "lusab-babad");
+        assertEq(harness.decodeBytes("lusab-babad"), hex"7f000001");
+
+        // 6-byte (3-quint), 20-byte (address), and 32-byte (word) round-trips
+        bytes memory b6 = hex"deadbeef1234";
+        assertEq(harness.encodeBytes(b6), "tupot-ruroz-damuh");
+        assertEq(harness.decodeBytes("tupot-ruroz-damuh"), b6);
+
+        bytes memory b20 = hex"d8da6bf26964af9d7eed9e03e53415d37aa96045";
+        assertEq(harness.decodeBytes(bytes(harness.encodeBytes(b20))), b20);
+
+        bytes memory b32 = abi.encodePacked(keccak256("libproquint"));
+        assertEq(harness.decodeBytes(bytes(harness.encodeBytes(b32))), b32);
+    }
+
+    function testFuzz_EncodeDecodeBytesRoundTrip(bytes memory data) public view {
+        if (data.length & 1 != 0) {
+            data = abi.encodePacked(data, bytes1(0));
+        }
+        assertEq(harness.decodeBytes(bytes(harness.encodeBytes(data))), data);
+    }
+
+    /**
+     * @dev Odd-length payloads must revert with bare `InvalidLength()`.
+     */
+    function testFuzz_EncodeBytesOddReverts(bytes memory data) public view {
+        if (data.length & 1 == 0) {
+            data = abi.encodePacked(data, bytes1(0));
+        }
+        (bool ok, bytes memory ret) =
+            address(harness).staticcall(abi.encodeCall(LibProquintHarness.encodeBytes, (data)));
+        assertFalse(ok, "odd length accepted");
+        assertEq(ret.length, 4, "bare selector");
+        assertEq(bytes4(ret), LibProquint.InvalidLength.selector, "wrong selector");
+    }
+
+    /**
+     * @dev Validates `decodeBytes` length, separator, and role checks plus ordered round-trip.
+     */
+    function testFuzz_DecodeBytesValidates(bytes memory input) public view {
+        (bool ok, bytes memory ret) =
+            address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeBytes, (input)));
+        uint256 len = input.length;
+        if (len == 0) {
+            assertTrue(ok, "empty rejected");
+            assertEq(abi.decode(ret, (bytes)).length, 0, "empty non-zero");
+            return;
+        }
+        if ((len + 1) % 6 != 0) {
+            assertFalse(ok, "bad length accepted");
+            assertEq(ret.length, 4, "bare selector");
+            assertEq(bytes4(ret), LibProquint.InvalidLength.selector, "wrong selector");
+            return;
+        }
+        bool valid = true;
+        uint256 words = (len + 1) / 6;
+        for (uint256 i; i < words; i++) {
+            uint256 off = i * 6;
+            bytes5 q =
+                bytes5(abi.encodePacked(input[off], input[off + 1], input[off + 2], input[off + 3], input[off + 4]));
+            if (!_isValidQuint(q)) {
+                valid = false;
+                break;
+            }
+            if (i + 1 < words && input[off + 5] != bytes1("-")) {
+                valid = false;
+                break;
+            }
+        }
+        if (valid) {
+            assertTrue(ok, "rejected valid proquint bytes");
+            bytes memory decoded = abi.decode(ret, (bytes));
+            assertEq(harness.encodeBytes(decoded), string(input), "ordered round-trip mismatch");
+        } else {
+            assertFalse(ok, "accepted invalid proquint bytes");
+            _assertInvalidCharacter(ret);
+        }
+    }
+
+    function test_EncodeDecodeBytesReverts() public view {
+        (bool ok, bytes memory ret) =
+            address(harness).staticcall(abi.encodeCall(LibProquintHarness.encodeBytes, (hex"01")));
+        assertFalse(ok);
+        assertEq(bytes4(ret), LibProquint.InvalidLength.selector);
+
+        (ok, ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeBytes, ("baba")));
+        assertFalse(ok);
+        assertEq(bytes4(ret), LibProquint.InvalidLength.selector);
+
+        (ok, ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeBytes, ("babab-")));
+        assertFalse(ok);
+        assertEq(bytes4(ret), LibProquint.InvalidLength.selector);
+
+        (ok, ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeBytes, ("babab_babab")));
+        assertFalse(ok);
+        assertEq(bytes4(ret), LibProquint.InvalidCharacter.selector);
+
+        (ok, ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeBytes, ("aabab-babab")));
+        assertFalse(ok);
+        assertEq(bytes4(ret), LibProquint.InvalidCharacter.selector);
     }
 
     /**
@@ -448,6 +609,21 @@ contract LibProquintTest is Test {
             && _in(LibProquint.CONSONANT_MASK, l[4]) && l[5] == bytes1("-") && _in(LibProquint.CONSONANT_MASK, l[6])
             && _in(LibProquint.VOWEL_MASK, l[7]) && _in(LibProquint.CONSONANT_MASK, l[8])
             && _in(LibProquint.VOWEL_MASK, l[9]) && _in(LibProquint.CONSONANT_MASK, l[10]);
+    }
+
+    function _isValidDnsName(bytes memory raw) internal pure returns (bool) {
+        if (raw.length == 0) return false;
+        uint256 pos;
+        while (pos < raw.length) {
+            uint256 labelLen = uint8(raw[pos]);
+            pos++;
+            if (labelLen == 0) {
+                return pos == raw.length;
+            }
+            if (pos + labelLen > raw.length) return false;
+            pos += labelLen;
+        }
+        return false;
     }
 
     function _in(uint128 mask, bytes1 ch) internal pure returns (bool) {

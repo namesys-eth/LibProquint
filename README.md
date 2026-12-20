@@ -20,16 +20,15 @@ on-chain SVG badges (`LibIdenticon`). See [`SPECS.md`](SPECS.md) for the specifi
 
 ## Canonical Form
 
-Halves are unordered: `p2-p1` and `p1-p2` normalize to the same canonical `P1 <= P2` ID
+Halves are unordered: `p2-p1` and `p1-p2` normalize to the same `P1 <= P2` ID
 (`decode("vital-robot") == decode("robot-vital")`). `encode`, `decode`, `hashId`, `namehashId`,
 and `LibIdenticon` auto-normalize; `namehash(bytes11)` and `namehash(bytes)` expect canonical
-input directly. For calling contracts: normalize once at ingress (`LibProquint.normalize(raw)`),
-use `hashId(id)` when you need `(label, node)` together, and `namehash(label)` when you already
-hold a canonical `bytes11` label.
+input. Normalize once at contract ingress (`LibProquint.normalize(raw)`), use `hashId(id)` when
+both `(label, node)` are needed, and `namehash(label)` when holding a canonical `bytes11`.
 
-Matches the MSB-first bit order of Wilkerson 2009, IETF `draft-rayner-proquint-11`, and IPFS
-Multibase `p` — canonical `P1 <= P2` sorting is the only difference (`0x7f000001` →
-`babad-lusab`, vs upstream `lusab-babad`).
+Bit order is MSB-first (Wilkerson 2009, IETF `draft-rayner-proquint-11`, IPFS Multibase `p`).
+Canonical `P1 <= P2` sorting is the only difference (`0x7f000001` → `babad-lusab`, vs upstream
+`lusab-babad`).
 
 ## Usage
 
@@ -43,6 +42,7 @@ bytes11 label = LibProquint.encode(0x00000001);               // "babab-babad"
 bytes4 id = LibProquint.decode("babab-babad");                // 0x00000001 (strict)
 (bytes11 l, bytes32 node) = LibProquint.hashId(id);           // encode + ERC-137 namehash
 bytes32 sub = LibProquint.namehash(hex"05766974616c0b62616261642d6c7573616200"); // ENSIP-10
+string memory raw = LibProquint.encodeBytes(hex"7f000001");     // "lusab-babad" (ordered, no sort)
 
 string memory svg = LibIdenticon.generate(0x00000001, owner); // 1000x1000 SVG
 string memory uri = LibIdenticon.tokenURI(0x00000001, owner); // data:application/json;base64,…
@@ -53,7 +53,7 @@ string memory uri = LibIdenticon.tokenURI(0x00000001, owner); // data:applicatio
 Modular subpath exports (`./proquint`, `./identicon`, `./dictionary`), zero runtime deps:
 
 ```ts
-import { encode, decode, coerce, dnsEncode } from "./ts/dist/ts/src/proquint.js";
+import { encode, decode, coerce, dnsEncode, encodeBytes, decodeBytes } from "./ts/dist/ts/src/proquint.js";
 import { generate, tokenURI } from "./ts/dist/ts/src/identicon.js";
 import { isCleanWord, suggest } from "./ts/dist/ts/src/dictionary.js";
 
@@ -63,6 +63,7 @@ coerce("hello-world");                                        // lenient -> { la
 isCleanWord("robot-vital");                                   // true
 generate(0x00000001, "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045");
 dnsEncode("vital.babad-lusab");                               // ENSIP-10 wire format
+encodeBytes(new Uint8Array([0x7f, 0x00, 0x00, 0x01]));        // "lusab-babad" (ordered)
 ```
 
 - **Strict** (`decode`, `decodeQuint`, `isValid*`): accepts lowercase `cvcvc` / `cvcvc-cvcvc` only.
@@ -77,8 +78,8 @@ Solc 0.8.34, `evm_version = "osaka"`, `optimizer = true`, `runs = 200`:
 |----------|--------------------:|----------------------------:|------:|
 | `encodeQuint` | **222** | 245 | 23 |
 | `encode` | **415** | 456 | 41 |
-| `decodeQuint` | **335** | 404 | 69 |
-| `decode` | **657** | 718 | 61 |
+| `decodeQuint` | **358** | 427 | 69 |
+| `decode` | **680** | 741 | 61 |
 | `isSymmetric` | **39** | 69 | 30 |
 | `normalize` | **107** | 154 | 47 |
 | `hashId` | **591** | 627 | 36 |

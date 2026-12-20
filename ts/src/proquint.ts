@@ -191,3 +191,37 @@ export function dnsEncode(name: string): Uint8Array {
   }
   return out;
 }
+
+/**
+ * Encode arbitrary even-length bytes into an ordered MSB-first proquint string
+ * (no `P1 <= P2` sorting — matches Wilkerson 2009 / IETF `draft-rayner-proquint-11` / IPFS `p`).
+ * @throws {InvalidCharacterError} if `data.length` is odd.
+ */
+export function encodeBytes(data: Uint8Array): string {
+  if (data.length & 1) throw new InvalidCharacterError("proquint byte length must be even");
+  if (data.length === 0) return "";
+  const parts: string[] = new Array(data.length >>> 1);
+  for (let i = 0; i < parts.length; i++) {
+    parts[i] = encodeQuint((data[i << 1] << 8) | data[(i << 1) | 1]);
+  }
+  return parts.join("-");
+}
+
+/**
+ * Decode an ordered hyphen-separated proquint string back into raw bytes.
+ * @throws {InvalidCharacterError} on malformed length, separator, or characters.
+ */
+export function decodeBytes(input: string): Uint8Array {
+  if (input.length === 0) return new Uint8Array(0);
+  if ((input.length + 1) % 6 !== 0) throw new InvalidCharacterError("invalid proquint length");
+  const words = (input.length + 1) / 6;
+  const out = new Uint8Array(words << 1);
+  for (let i = 0; i < words; i++) {
+    const off = i * 6;
+    if (i > 0 && input[off - 1] !== "-") throw new InvalidCharacterError();
+    const h = decodeQuint(input.slice(off, off + 5));
+    out[i << 1] = h >>> 8;
+    out[(i << 1) | 1] = h & 0xff;
+  }
+  return out;
+}
