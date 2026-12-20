@@ -1,0 +1,27 @@
+{
+  "quints": [
+    { "id": "0x0000", "quint": "babab" },
+    { "id": "0x0001", "quint": "babad" },
+    { "id": "0x0010", "quint": "babib" },
+    { "id": "0x0100", "quint": "bahab" },
+    { "id": "0x1000", "quint": "dabab" },
+    { "id": "0x7f00", "quint": "lusab" },
+    { "id": "0xdead", "quint": "tupot" },
+    { "id": "0xbeef", "quint": "ruroz" },
+    { "id": "0x1234", "quint": "damuh" },
+    { "id": "0xffff", "quint": "zuzuz" }
+  ],
+  "ids": [
+    { "id": "0x00000000", "normalized": "0x00000000", "isSymmetric": true, "label": "babab-babab", "node": "0x19d43c136385032645efc89c46c68e91266ce4f2a7e42fd03e26e2cfa960e6e3" },
+    { "id": "0x00000001", "normalized": "0x00000001", "isSymmetric": false, "label": "babab-babad", "node": "0xb8e3f9d1c255efb12d5cc8808ec37c01e9c1689e397a56d62ce9b59872fb0f79" },
+    { "id": "0x00010000", "normalized": "0x00000001", "isSymmetric": false, "label": "babab-babad", "node": "0xb8e3f9d1c255efb12d5cc8808ec37c01e9c1689e397a56d62ce9b59872fb0f79" },
+    { "id": "0x7f000001", "normalized": "0x00017f00", "isSymmetric": false, "label": "babad-lusab", "node": "0x2599488f25f764e18a24f010aaf6457325b60dff8f03dcaf41582b9705bd4a6b" },
+    { "id": "0x00017f00", "normalized": "0x00017f00", "isSymmetric": false, "label": "babad-lusab", "node": "0x2599488f25f764e18a24f010aaf6457325b60dff8f03dcaf41582b9705bd4a6b" },
+    { "id": "0xdeadbeef", "normalized": "0xbeefdead", "isSymmetric": false, "label": "ruroz-tupot", "node": "0x258cb2660b3ae88a40246d3998b48e8b0bae6bce27ea5cb66b9f3b867e1e7669" },
+    { "id": "0xbeefdead", "normalized": "0xbeefdead", "isSymmetric": false, "label": "ruroz-tupot", "node": "0x258cb2660b3ae88a40246d3998b48e8b0bae6bce27ea5cb66b9f3b867e1e7669" },
+    { "id": "0x12341234", "normalized": "0x12341234", "isSymmetric": true, "label": "damuh-damuh", "node": "0xf2549b26831852c0123655c967e2d300a75e524ea137dd892ab97962f6afae2b" },
+    { "id": "0xffffffff", "normalized": "0xffffffff", "isSymmetric": true, "label": "zuzuz-zuzuz", "node": "0x4bffe5707b27fb2e19c6834f12b3ce763c38b7c3d62063141540f9a392bbadf9" },
+    { "id": "0x0000ffff", "normalized": "0x0000ffff", "isSymmetric": false, "label": "babab-zuzuz", "node": "0xd273cc4631f9b05d0d5da39bb391eb4e72ea92ae86f47b36554783bb2c047c34" },
+    { "id": "0xffff0000", "normalized": "0x0000ffff", "isSymmetric": false, "label": "babab-zuzuz", "node": "0xd273cc4631f9b05d0d5da39bb391eb4e72ea92ae86f47b36554783bb2c047c34" }
+  ]
+}

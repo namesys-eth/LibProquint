@@ -1,0 +1,36 @@
+{
+  "name": "proquint-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript port of the LibProquint Solidity library",
+  "main": "./dist/ts/src/index.js",
+  "types": "./dist/ts/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/ts/src/index.d.ts",
+      "default": "./dist/ts/src/index.js"
+    },
+    "./proquint": {
+      "types": "./dist/ts/src/proquint.d.ts",
+      "default": "./dist/ts/src/proquint.js"
+    },
+    "./identicon": {
+      "types": "./dist/ts/src/identicon.d.ts",
+      "default": "./dist/ts/src/identicon.js"
+    },
+    "./dictionary": {
+      "types": "./dist/ts/src/dictionary.d.ts",
+      "default": "./dist/ts/src/dictionary.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "proquint": "0.0.1",
+    "typescript": "^5.9.3"
+  }
+}
