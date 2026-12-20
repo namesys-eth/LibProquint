@@ -19,7 +19,7 @@ const VOWELS = "aiou";
 const SHIFTS = [12, 10, 6, 4, 0];
 
 /** Encode a 2-byte half (uint16) into a 5-character proquint quint (CVCVC pattern). */
-export function encode1(id: number): string {
+export function encodeQuint(id: number): string {
   const n = id & 0xffff;
   return (
     CONSONANTS[n >> 12] +
@@ -35,14 +35,14 @@ export function encode(id: number): string {
   const i = id >>> 16;
   const j = id & 0xffff;
   const [lo, hi] = i <= j ? [i, j] : [j, i];
-  return `${encode1(lo)}-${encode1(hi)}`;
+  return `${encodeQuint(lo)}-${encodeQuint(hi)}`;
 }
 
 /**
  * Decode a 5-character quint back into a uint16.
  * @throws {InvalidCharacterError} if the input isn't exactly a lowercase `cvcvc` quint.
  */
-export function decode1(input: string): number {
+export function decodeQuint(input: string): number {
   if (input.length !== 5) throw new InvalidCharacterError();
   let n = 0;
   for (let p = 0; p < 5; p++) {
@@ -62,8 +62,8 @@ export function decode1(input: string): number {
 export function decode(input: string): number {
   if (input.length !== 11) throw new InvalidCharacterError();
   if (input[5] !== "-") throw new InvalidCharacterError();
-  const i = decode1(input.slice(0, 5));
-  const j = decode1(input.slice(6, 11));
+  const i = decodeQuint(input.slice(0, 5));
+  const j = decodeQuint(input.slice(6, 11));
   return (i <= j ? (i << 16) | j : (j << 16) | i) >>> 0;
 }
 
@@ -113,7 +113,7 @@ const DECODE_MAP = [
  * case) was already that quint.
  * @throws {InvalidCharacterError} unless input is exactly 5 ASCII letters.
  */
-export function coerce1(input: string): { quint: string; id: number; exact: boolean } {
+export function coerceQuint(input: string): { quint: string; id: number; exact: boolean } {
   if (!/^[a-zA-Z]{5}$/.test(input)) throw new InvalidCharacterError();
   const lc = input.toLowerCase();
   let n = 0;
@@ -121,13 +121,13 @@ export function coerce1(input: string): { quint: string; id: number; exact: bool
     // Vowel positions hold 2 bits — mask consonant-index values (0..15) down to 0..3.
     n |= (DECODE_MAP[lc.charCodeAt(p) - 97] & (p & 1 ? 0x03 : 0x0f)) << SHIFTS[p];
   }
-  const quint = encode1(n);
+  const quint = encodeQuint(n);
   return { quint, id: n >>> 0, exact: quint === lc };
 }
 
 /**
  * Coerce `xxxxx-xxxxx` or 10 bare letters `xxxxxxxxxx` into a canonical label: both halves are
- * coerced via `coerce1`, then the ID is normalized (smaller half first). `exact` is true iff
+ * coerced via `coerceQuint`, then the ID is normalized (smaller half first). `exact` is true iff
  * the input (ignoring case, and with `-` optional for 10-letter input) was already the canonical
  * label (right quints in canonical order).
  * @throws {InvalidCharacterError} unless input is 10 or 11 chars (with `-` at index 5) of ASCII letters.
@@ -142,8 +142,8 @@ export function coerce(input: string): { label: string; id: number; exact: boole
   } else {
     throw new InvalidCharacterError();
   }
-  const c1 = coerce1(h1);
-  const c2 = coerce1(h2);
+  const c1 = coerceQuint(h1);
+  const c2 = coerceQuint(h2);
   const id = normalize(((c1.id << 16) | c2.id) >>> 0);
   const label = encode(id);
   const given = input.length === 11 ? input.toLowerCase() : `${h1.toLowerCase()}-${h2.toLowerCase()}`;
@@ -161,4 +161,33 @@ export function randomId(): number {
 export function randomProquint(): { id: number; label: string } {
   const id = randomId();
   return { id, label: encode(id) };
+}
+
+const UTF8 = new TextEncoder();
+
+/**
+ * Encode a dot-separated name into ENSIP-10 / RFC 1035 DNS wire format
+ * (`[len, ...bytes, ..., 0]`). `""` encodes to `Uint8Array([0])`.
+ * @throws {InvalidCharacterError} on empty labels (`.a`, `a.`, `a..b`) or labels > 255 bytes.
+ */
+export function dnsEncode(name: string): Uint8Array {
+  if (name === "") return new Uint8Array([0]);
+  const labels = name.split(".");
+  const chunks: Uint8Array[] = [];
+  let total = 1; // trailing 0x00 terminator
+  for (const label of labels) {
+    if (label.length === 0) throw new InvalidCharacterError("empty DNS label");
+    const bytes = UTF8.encode(label);
+    if (bytes.length > 255) throw new InvalidCharacterError("DNS label exceeds 255 bytes");
+    chunks.push(bytes);
+    total += 1 + bytes.length;
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const bytes of chunks) {
+    out[off++] = bytes.length;
+    out.set(bytes, off);
+    off += bytes.length;
+  }
+  return out;
 }

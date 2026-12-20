@@ -8,8 +8,8 @@ import {LibProquintBaseline} from "./reference/LibProquintBaseline.sol";
  * @dev External call wrapper for `LibProquint` and `LibProquintBaseline` gas measurements.
  */
 contract LibProquintHarness {
-    function encode1(bytes2 id) external pure returns (bytes5) {
-        return LibProquint.encode1(id);
+    function encodeQuint(bytes2 id) external pure returns (bytes5) {
+        return LibProquint.encodeQuint(id);
     }
 
     function encode1Baseline(bytes2 id) external pure returns (bytes5) {
@@ -24,8 +24,8 @@ contract LibProquintHarness {
         return LibProquintBaseline.encode(id);
     }
 
-    function decode1(bytes5 input) external pure returns (bytes2) {
-        return LibProquint.decode1(input);
+    function decodeQuint(bytes5 input) external pure returns (bytes2) {
+        return LibProquint.decodeQuint(input);
     }
 
     function decode1Baseline(bytes5 input) external pure returns (bytes2) {
@@ -56,8 +56,8 @@ contract LibProquintHarness {
         return LibProquintBaseline.normalize(id);
     }
 
-    function hashID(bytes4 id) external pure returns (bytes11 label, bytes32 node) {
-        return LibProquint.hashID(id);
+    function hashId(bytes4 id) external pure returns (bytes11 label, bytes32 node) {
+        return LibProquint.hashId(id);
     }
 
     function hashIDBaseline(bytes4 id) external pure returns (bytes11 label, bytes32 node) {
@@ -65,7 +65,7 @@ contract LibProquintHarness {
     }
 
     function namehash4(bytes4 id) external pure returns (bytes32) {
-        return LibProquint.namehash4(id);
+        return LibProquint.namehashId(id);
     }
 
     function namehash4Baseline(bytes4 id) external pure returns (bytes32) {
@@ -74,6 +74,10 @@ contract LibProquintHarness {
 
     function namehash(bytes11 label) external pure returns (bytes32) {
         return LibProquint.namehash(label);
+    }
+
+    function dnsNamehash(bytes memory dns) external pure returns (bytes32) {
+        return LibProquint.namehash(dns);
     }
 
     function namehashBaseline(bytes11 label) external pure returns (bytes32) {
@@ -85,7 +89,7 @@ contract LibProquintHarness {
      */
     function measureEncode1(bytes2 id) external view returns (uint256 ours, uint256 baseline, bytes5 a, bytes5 b) {
         uint256 before = gasleft();
-        a = LibProquint.encode1(id);
+        a = LibProquint.encodeQuint(id);
         ours = before - gasleft();
         before = gasleft();
         b = LibProquintBaseline.encode1(id);
@@ -103,7 +107,7 @@ contract LibProquintHarness {
 
     function measureDecode1(bytes5 input) external view returns (uint256 ours, uint256 baseline, bytes2 a, bytes2 b) {
         uint256 before = gasleft();
-        a = LibProquint.decode1(input);
+        a = LibProquint.decodeQuint(input);
         ours = before - gasleft();
         before = gasleft();
         b = LibProquintBaseline.decode1(input);
@@ -143,7 +147,7 @@ contract LibProquintHarness {
         returns (uint256 ours, uint256 baseline, bytes11 labelA, bytes32 nodeA, bytes11 labelB, bytes32 nodeB)
     {
         uint256 before = gasleft();
-        (labelA, nodeA) = LibProquint.hashID(id);
+        (labelA, nodeA) = LibProquint.hashId(id);
         ours = before - gasleft();
         before = gasleft();
         (labelB, nodeB) = LibProquintBaseline.hashID(id);
@@ -152,7 +156,7 @@ contract LibProquintHarness {
 
     function measureNamehash4(bytes4 id) external view returns (uint256 ours, uint256 baseline, bytes32 a, bytes32 b) {
         uint256 before = gasleft();
-        a = LibProquint.namehash4(id);
+        a = LibProquint.namehashId(id);
         ours = before - gasleft();
         before = gasleft();
         b = LibProquintBaseline.namehash4(id);

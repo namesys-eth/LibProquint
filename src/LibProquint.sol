@@ -10,6 +10,7 @@ pragma solidity ^0.8.30;
  */
 library LibProquint {
     error InvalidCharacter();
+    error InvalidDNSName();
 
     bytes32 private constant CONSONANT_LOOKUP = 0x62646667686A6B6C6D6E70727374767A00000000000000000000000000000000;
     bytes32 private constant VOWEL_LOOKUP = 0x61696F7500000000000000000000000000000000000000000000000000000000;
@@ -27,7 +28,7 @@ library LibProquint {
      * @param id 2-byte input (one half of a proquint ID).
      * @return out 5-byte ASCII quint (e.g. `babab`).
      */
-    function encode1(bytes2 id) internal pure returns (bytes5 out) {
+    function encodeQuint(bytes2 id) internal pure returns (bytes5 out) {
         assembly ("memory-safe") {
             let c := CONSONANT_LOOKUP
             let v := VOWEL_LOOKUP
@@ -105,7 +106,7 @@ library LibProquint {
      * @param input 5-byte ASCII quint.
      * @return out Decoded 2-byte value.
      */
-    function decode1(bytes5 input) internal pure returns (bytes2 out) {
+    function decodeQuint(bytes5 input) internal pure returns (bytes2 out) {
         assembly ("memory-safe") {
             let b0 := byte(0, input)
             let b1 := byte(1, input)
@@ -219,7 +220,7 @@ library LibProquint {
      * @return label 11-byte ASCII label.
      * @return node ERC-137 namehash (bytes32).
      */
-    function hashID(bytes4 id) internal pure returns (bytes11 label, bytes32 node) {
+    function hashId(bytes4 id) internal pure returns (bytes11 label, bytes32 node) {
         label = encode(id);
         node = namehash(label);
     }
@@ -229,7 +230,7 @@ library LibProquint {
      * @param id Raw 4-byte proquint ID (auto-normalized).
      * @return node ERC-137 namehash (bytes32).
      */
-    function namehash4(bytes4 id) internal pure returns (bytes32 node) {
+    function namehashId(bytes4 id) internal pure returns (bytes32 node) {
         node = namehash(encode(id));
     }
 
@@ -246,5 +247,51 @@ library LibProquint {
             mstore(0x20, labelhash)
             node := keccak256(0x00, 0x40)
         }
+    }
+
+    /**
+     * @notice Compute the ERC-137 namehash from an ENSIP-10 DNS wire-format name.
+     * @dev Iterative single-pass assembly: validates every label forward into scratch memory
+     *      above `0x40` (packed `(ptr << 8) | len`), then folds backward in `0x00..0x3f`.
+     *      Supports `cvcvc-cvcvc`, `cvcvc-cvcvc-cvcvc`, and dotted sub-namespaces.
+     * @param dns DNS wire-format name (length-prefixed labels terminated by `0x00`).
+     * @return node ERC-137 namehash (`bytes32(0)` for root `hex"00"`).
+     */
+    function namehash(bytes memory dns) internal pure returns (bytes32 node) {
+        bool ok = false;
+        assembly ("memory-safe") {
+            let total := mload(dns)
+            if total {
+                let base := add(dns, 0x20)
+                let end := add(base, total)
+                let ptr := base
+                let scratch := mload(0x40)
+                let sp := scratch
+                for {} 1 {} {
+                    let len := byte(0, mload(ptr))
+                    ptr := add(ptr, 1)
+                    if iszero(len) {
+                        ok := eq(ptr, end)
+                        break
+                    }
+                    let next := add(ptr, len)
+                    if iszero(lt(next, end)) { break }
+                    mstore(sp, or(shl(8, ptr), len))
+                    sp := add(sp, 0x20)
+                    ptr := next
+                }
+                if ok {
+                    for {} gt(sp, scratch) {} {
+                        sp := sub(sp, 0x20)
+                        let entry := mload(sp)
+                        let labelhash := keccak256(shr(8, entry), and(entry, 0xff))
+                        mstore(0x00, node)
+                        mstore(0x20, labelhash)
+                        node := keccak256(0x00, 0x40)
+                    }
+                }
+            }
+        }
+        if (!ok) revert InvalidDNSName();
     }
 }

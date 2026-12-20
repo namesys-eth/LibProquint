@@ -4,18 +4,19 @@
 
 export {
   InvalidCharacterError,
-  encode1,
+  encodeQuint,
   encode,
-  decode1,
+  decodeQuint,
   decode,
   isSymmetric,
   normalize,
   isValidQuint,
   isValidLabel,
-  coerce1,
+  coerceQuint,
   coerce,
   randomId,
   randomProquint,
+  dnsEncode,
 } from "./proquint.ts";
 
 export {

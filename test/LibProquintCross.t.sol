@@ -21,10 +21,14 @@ contract LibProquintCrossTest is Test {
      * @dev Fuzzes all entry points; success flags and raw returndata must match byte-for-byte.
      */
     function testFuzz_Equivalence(bytes2 h, bytes4 id, bytes5 quint, bytes11 label) public view {
-        _assertSame("encode1", abi.encodeCall(harness.encode1, (h)), abi.encodeCall(harness.encode1Baseline, (h)));
+        _assertSame(
+            "encodeQuint", abi.encodeCall(harness.encodeQuint, (h)), abi.encodeCall(harness.encode1Baseline, (h))
+        );
         _assertSame("encode", abi.encodeCall(harness.encode, (id)), abi.encodeCall(harness.encodeBaseline, (id)));
         _assertSame(
-            "decode1", abi.encodeCall(harness.decode1, (quint)), abi.encodeCall(harness.decode1Baseline, (quint))
+            "decodeQuint",
+            abi.encodeCall(harness.decodeQuint, (quint)),
+            abi.encodeCall(harness.decode1Baseline, (quint))
         );
         _assertSame("decode", abi.encodeCall(harness.decode, (label)), abi.encodeCall(harness.decodeBaseline, (label)));
         _assertSame(
@@ -33,7 +37,7 @@ contract LibProquintCrossTest is Test {
         _assertSame(
             "normalize", abi.encodeCall(harness.normalize, (id)), abi.encodeCall(harness.normalizeBaseline, (id))
         );
-        _assertSame("hashID", abi.encodeCall(harness.hashID, (id)), abi.encodeCall(harness.hashIDBaseline, (id)));
+        _assertSame("hashId", abi.encodeCall(harness.hashId, (id)), abi.encodeCall(harness.hashIDBaseline, (id)));
         _assertSame(
             "namehash4", abi.encodeCall(harness.namehash4, (id)), abi.encodeCall(harness.namehash4Baseline, (id))
         );
@@ -116,11 +120,11 @@ contract LibProquintCrossTest is Test {
         bytes5 quint = bytes5(label);
 
         (uint256 o, uint256 b,,) = harness.measureEncode1(HALF);
-        _logPair("encode1  ", o, b);
+        _logPair("encodeQuint", o, b);
         (o, b,,) = harness.measureEncode(ID);
         _logPair("encode   ", o, b);
         (o, b,,) = harness.measureDecode1(quint);
-        _logPair("decode1  ", o, b);
+        _logPair("decodeQuint", o, b);
         (o, b,,) = harness.measureDecode(label);
         _logPair("decode   ", o, b);
         (o, b,,) = harness.measureIsSymmetric(ID);
@@ -128,7 +132,7 @@ contract LibProquintCrossTest is Test {
         (o, b,,) = harness.measureNormalize(ID);
         _logPair("normalize", o, b);
         (o, b,,,,) = harness.measureHashID(ID);
-        _logPair("hashID   ", o, b);
+        _logPair("hashId   ", o, b);
         (o, b,,) = harness.measureNamehash4(ID);
         _logPair("namehash4", o, b);
         (o, b,,) = harness.measureNamehash(label);

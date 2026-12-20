@@ -23,10 +23,10 @@ Definition of done:
 ## Layout
 
 ```
-src/LibProquint.sol                    # encode/decode/namehash (zero deps)
+src/LibProquint.sol                    # encode/decode/hashId/overloaded namehash (zero deps)
 src/LibIdenticon.sol                   # SVG badge + tokenURI + traits (solady Base64 + LibBlockies)
 ts/src/index.ts                        # barrel export
-ts/src/proquint.ts                     # core port + isValid*/coerce*/random* helpers
+ts/src/proquint.ts                     # core port + isValid*/coerce*/random*/dnsEncode helpers
 ts/src/identicon.ts                    # identicon port (imports lib/LibBlockies/ts/blockies.ts)
 ts/src/dictionary.ts                   # word helpers on ts/src/data/dict.json
 ts/src/build-dict.ts                   # generates ts/src/data/dict.json from dwyl/english-words
@@ -52,7 +52,7 @@ lib/                                   # forge-std, solady, LibBlockies (submodu
   `solady/utils/Base64.sol` (`_toHex`/`_num` replace `LibString`) and `LibBlockies`.
 - Bind `bytes32` lookup constants once (`let a := DECODE_LOOKUP`); indexing a constant per
   `byte(i, CONST)` triggers repeated `codecopy`.
-- Keep validation fused inside `decode1`/`decode` (one quint at a time to stay on stack).
+- Keep validation fused inside `decodeQuint`/`decode` (one quint at a time to stay on stack).
   `if gt` won in `encode`/`decode`; branchless `xor`-masked swap won in `normalize`.
 - `CONSONANT_MASK`/`VOWEL_MASK` are pinned against `LibString.to7BitASCIIAllowedLookup` in
   `test/LibProquint.t.sol`.

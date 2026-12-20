@@ -49,14 +49,14 @@ contract LibProquintArtifactsTest is Test {
                 '{ "id": "',
                 abi.encodePacked(h).toHexString(),
                 '", "quint": "',
-                string(abi.encodePacked(harness.encode1(h))),
+                string(abi.encodePacked(harness.encodeQuint(h))),
                 '" }'
             );
         }
         json = string.concat(json, '\n  ],\n  "ids": [');
         for (uint256 k; k < ids.length; k++) {
             bytes4 id = bytes4(ids[k]);
-            (bytes11 label, bytes32 node) = harness.hashID(id);
+            (bytes11 label, bytes32 node) = harness.hashId(id);
             json = string.concat(
                 json,
                 k == 0 ? "\n    " : ",\n    ",

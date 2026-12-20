@@ -22,15 +22,15 @@ contract LibProquintTest is Test {
     }
 
     function test_KnownVectors() public view {
-        assertEq(harness.encode1(0x0000), bytes5("babab"));
-        assertEq(harness.encode1(0xffff), bytes5("zuzuz"));
+        assertEq(harness.encodeQuint(0x0000), bytes5("babab"));
+        assertEq(harness.encodeQuint(0xffff), bytes5("zuzuz"));
         assertEq(harness.encode(0x00000000), bytes11("babab-babab"));
         assertEq(harness.encode(0x00000001), bytes11("babab-babad"), "smaller half first");
         assertEq(harness.encode(0x00010000), bytes11("babab-babad"), "auto-normalizes");
         assertEq(harness.encode(0xffffffff), bytes11("zuzuz-zuzuz"));
 
-        assertEq(harness.decode1("babab"), bytes2(0x0000));
-        assertEq(harness.decode1("zuzuz"), bytes2(0xffff));
+        assertEq(harness.decodeQuint("babab"), bytes2(0x0000));
+        assertEq(harness.decodeQuint("zuzuz"), bytes2(0xffff));
         assertEq(harness.decode("babab-babad"), bytes4(0x00000001));
         assertEq(harness.decode("babad-babab"), bytes4(0x00000001), "decode auto-normalizes");
 
@@ -51,17 +51,17 @@ contract LibProquintTest is Test {
         assertEq(harness.namehash(bytes11("babab-babab")), expected);
         assertEq(harness.namehash4(0x00000000), expected);
 
-        (bytes11 label, bytes32 node) = harness.hashID(0x00000000);
+        (bytes11 label, bytes32 node) = harness.hashId(0x00000000);
         assertEq(label, bytes11("babab-babab"));
         assertEq(node, expected);
 
-        (label, node) = harness.hashID(0x00010000); // normalizes to 0x00000001
+        (label, node) = harness.hashId(0x00010000); // normalizes to 0x00000001
         assertEq(label, bytes11("babab-babad"));
         assertEq(node, harness.namehash(bytes11("babab-babad")));
     }
 
-    function testFuzz_Encode1Decode1RoundTrip(bytes2 id) public view {
-        assertEq(harness.decode1(harness.encode1(id)), id);
+    function testFuzz_EncodeQuintDecodeQuintRoundTrip(bytes2 id) public view {
+        assertEq(harness.decodeQuint(harness.encodeQuint(id)), id);
     }
 
     function testFuzz_EncodeDecodeRoundTrip(bytes4 id) public view {
@@ -90,13 +90,13 @@ contract LibProquintTest is Test {
         assertEq(harness.isSymmetric(id), a == b);
     }
 
-    function testFuzz_HashID(bytes4 id) public view {
-        (bytes11 label, bytes32 node) = harness.hashID(id);
+    function testFuzz_HashId(bytes4 id) public view {
+        (bytes11 label, bytes32 node) = harness.hashId(id);
         assertEq(label, harness.encode(id));
         assertEq(node, harness.namehash(label));
         assertEq(node, harness.namehash4(id));
         bytes4 swapped = bytes4((uint32(id) << 16) | (uint32(id) >> 16));
-        (, bytes32 nodeSwapped) = harness.hashID(swapped);
+        (, bytes32 nodeSwapped) = harness.hashId(swapped);
         assertEq(node, nodeSwapped, "namehash is canonical");
     }
 
@@ -110,10 +110,69 @@ contract LibProquintTest is Test {
     }
 
     /**
+     * @dev Verifies ENSIP-10 DNS wire-format namehash for root, 2-quint, 3-quint, and dotted names.
+     */
+    function test_DnsNamehash() public view {
+        assertEq(harness.dnsNamehash(hex"00"), bytes32(0), "root");
+        assertEq(
+            harness.dnsNamehash(abi.encodePacked(uint8(11), "babad-lusab", uint8(0))),
+            harness.namehash("babad-lusab"),
+            "single 2-quint label"
+        );
+
+        bytes32 expected3 = keccak256(abi.encodePacked(bytes32(0), keccak256("vital-babad-lusab")));
+        assertEq(
+            harness.dnsNamehash(abi.encodePacked(uint8(17), "vital-babad-lusab", uint8(0))),
+            expected3,
+            "single 3-quint label"
+        );
+
+        bytes32 baseNode = harness.namehash("babad-lusab");
+        bytes32 expectedSub = keccak256(abi.encodePacked(baseNode, keccak256("vital")));
+        assertEq(
+            harness.dnsNamehash(abi.encodePacked(uint8(5), "vital", uint8(11), "babad-lusab", uint8(0))),
+            expectedSub,
+            "wildcard sub-label"
+        );
+
+        bytes32 ethNode = keccak256(abi.encodePacked(bytes32(0), keccak256("eth")));
+        bytes32 baseEthNode = keccak256(abi.encodePacked(ethNode, keccak256("babad-lusab")));
+        bytes32 expectedSubEth = keccak256(abi.encodePacked(baseEthNode, keccak256("vital")));
+        assertEq(
+            harness.dnsNamehash(
+                abi.encodePacked(uint8(5), "vital", uint8(11), "babad-lusab", uint8(3), "eth", uint8(0))
+            ),
+            expectedSubEth,
+            "dotted sub.base.eth"
+        );
+    }
+
+    function testFuzz_DnsNamehashMatchesSingleLabel(bytes4 id) public view {
+        bytes11 label = harness.encode(id);
+        bytes memory dns = abi.encodePacked(uint8(11), label, uint8(0));
+        assertEq(harness.dnsNamehash(dns), harness.namehash(label));
+    }
+
+    function test_DnsNamehashRevertsInvalid() public {
+        bytes[5] memory bad = [
+            bytes(""),
+            bytes(hex"05766974616c"), // missing 0x00 terminator
+            bytes(hex"0576697400"), // truncated label
+            bytes(hex"0000"), // trailing byte after root
+            bytes(hex"05766974616c0001") // trailing byte after terminator
+        ];
+        for (uint256 k; k < bad.length; k++) {
+            vm.expectRevert(LibProquint.InvalidDNSName.selector);
+            harness.dnsNamehash(bad[k]);
+        }
+    }
+
+    /**
      * @dev Decode succeeds iff every byte matches its role mask; otherwise reverts `InvalidCharacter`.
      */
     function testFuzz_Decode1Validates(bytes5 input) public view {
-        (bool ok, bytes memory ret) = address(harness).staticcall(abi.encodeCall(LibProquintHarness.decode1, (input)));
+        (bool ok, bytes memory ret) =
+            address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeQuint, (input)));
         if (ok) {
             assertTrue(_isValidQuint(input), "accepted invalid quint");
         } else {
@@ -194,7 +253,7 @@ contract LibProquintTest is Test {
             for (uint256 b; b < 256; b++) {
                 bytes5 input = _mutate5("babab", p, bytes1(uint8(b)));
                 (bool ok, bytes memory ret) =
-                    address(harness).staticcall(abi.encodeCall(LibProquintHarness.decode1, (input)));
+                    address(harness).staticcall(abi.encodeCall(LibProquintHarness.decodeQuint, (input)));
                 if (_in(mask, bytes1(uint8(b)))) {
                     assertTrue(ok, "rejected valid byte");
                 } else {
@@ -241,8 +300,8 @@ contract LibProquintTest is Test {
             assembly ("memory-safe") {
                 dirty2 := or(clean2, shr(16, not(0)))
             }
-            bytes5 e1 = LibProquint.encode1(dirty2);
-            assertEq(e1, LibProquint.encode1(clean2));
+            bytes5 e1 = LibProquint.encodeQuint(dirty2);
+            assertEq(e1, LibProquint.encodeQuint(clean2));
             assembly ("memory-safe") {
                 raw := e1
             }
@@ -275,9 +334,9 @@ contract LibProquintTest is Test {
             }
             assertEq(raw >> 1, 0, "isSymmetric dirty upper bits");
 
-            (bytes11 hl, bytes32 hn) = LibProquint.hashID(dirty4);
+            (bytes11 hl, bytes32 hn) = LibProquint.hashId(dirty4);
             assertEq(hl, LibProquint.encode(clean4));
-            assertEq(hn, LibProquint.namehash4(clean4));
+            assertEq(hn, LibProquint.namehashId(clean4));
         }
         {
             bytes5 clean5 = "vital";
@@ -285,8 +344,8 @@ contract LibProquintTest is Test {
             assembly ("memory-safe") {
                 dirty5 := or(clean5, shr(40, not(0)))
             }
-            bytes2 d1 = LibProquint.decode1(dirty5);
-            assertEq(d1, LibProquint.decode1(clean5));
+            bytes2 d1 = LibProquint.decodeQuint(dirty5);
+            assertEq(d1, LibProquint.decodeQuint(clean5));
             assembly ("memory-safe") {
                 raw := d1
             }
@@ -352,7 +411,7 @@ contract LibProquintTest is Test {
                     (uint40(uint8(c[i])) << 32) | (uint40(uint8(v[k])) << 24) | (uint40(uint8(c[i])) << 16)
                         | (uint40(uint8(v[k])) << 8) | uint40(uint8(c[i]))
                 );
-                harness.decode1(quint); // must not revert
+                harness.decodeQuint(quint); // must not revert
             }
         }
     }
@@ -366,7 +425,7 @@ contract LibProquintTest is Test {
 
     function _expectBadDecode1(bytes5 input) internal {
         vm.expectRevert(LibProquint.InvalidCharacter.selector);
-        harness.decode1(input);
+        harness.decodeQuint(input);
     }
 
     function _expectBadDecode(bytes11 input) internal {

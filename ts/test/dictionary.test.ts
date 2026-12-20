@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 
 import {
   coerce,
-  coerce1,
+  coerceQuint,
   decode,
-  decode1,
+  decodeQuint,
   encode,
-  encode1,
+  encodeQuint,
   InvalidCharacterError,
   isSymmetric,
   isValidLabel,
@@ -59,7 +59,7 @@ test("WORDS_5 keeps all 5-letter words; CLEAN_5 is its strict cvcvc subset", () 
     assert.ok(all.has(w), `${w} in WORDS_5`);
     assert.ok(isValidQuint(w), `isValidQuint(${w})`);
     assert.ok(isCleanWord(w), `isCleanWord(${w})`);
-    assert.equal(encode1(decode1(w)), w, `round-trip ${w}`);
+    assert.equal(encodeQuint(decodeQuint(w)), w, `round-trip ${w}`);
   }
 });
 
@@ -81,35 +81,35 @@ test("WORDS_10: every entry is two clean quints and round-trips", () => {
 
 // --- coercion ----------------------------------------------------------------------------------
 
-test("coerce1: valid quint stays exact, invalid letters coerce to 0", () => {
-  assert.deepEqual(coerce1("vital"), { quint: "vital", id: decode1("vital"), exact: true });
-  assert.deepEqual(coerce1("VITAL"), { quint: "vital", id: decode1("vital"), exact: true });
-  const c = coerce1("hello");
+test("coerceQuint: valid quint stays exact, invalid letters coerce to 0", () => {
+  assert.deepEqual(coerceQuint("vital"), { quint: "vital", id: decodeQuint("vital"), exact: true });
+  assert.deepEqual(coerceQuint("VITAL"), { quint: "vital", id: decodeQuint("vital"), exact: true });
+  const c = coerceQuint("hello");
   assert.equal(c.exact, false);
   assert.ok(isValidQuint(c.quint), `coerced quint is valid: ${c.quint}`);
-  assert.equal(encode1(c.id), c.quint);
-  const q = coerce1("qwxyz");
+  assert.equal(encodeQuint(c.id), c.quint);
+  const q = coerceQuint("qwxyz");
   assert.equal(q.exact, false);
   assert.ok(isValidQuint(q.quint));
 });
 
-test("coerce1 rejects non-letters and wrong lengths", () => {
-  assert.throws(() => coerce1("hel10"), InvalidCharacterError);
-  assert.throws(() => coerce1("hi"), InvalidCharacterError);
-  assert.throws(() => coerce1("helloo"), InvalidCharacterError);
-  assert.throws(() => coerce1(""), InvalidCharacterError);
+test("coerceQuint rejects non-letters and wrong lengths", () => {
+  assert.throws(() => coerceQuint("hel10"), InvalidCharacterError);
+  assert.throws(() => coerceQuint("hi"), InvalidCharacterError);
+  assert.throws(() => coerceQuint("helloo"), InvalidCharacterError);
+  assert.throws(() => coerceQuint(""), InvalidCharacterError);
   // all 26 lowercase and uppercase letters coerce to valid quints; out-of-alphabet map to 0
   for (let i = 0; i < 26; i++) {
     const ch = String.fromCharCode(97 + i);
-    const lower = coerce1(ch.repeat(5));
-    const upper = coerce1(ch.toUpperCase().repeat(5));
+    const lower = coerceQuint(ch.repeat(5));
+    const upper = coerceQuint(ch.toUpperCase().repeat(5));
     assert.deepEqual(upper, lower, `case-insensitive ${ch}`);
     assert.ok(isValidQuint(lower.quint), `valid quint for ${ch}`);
-    assert.equal(encode1(lower.id), lower.quint);
+    assert.equal(encodeQuint(lower.id), lower.quint);
   }
   for (const ch of ["c", "e", "q", "w", "x", "y"]) {
-    assert.equal(coerce1(ch.repeat(5)).quint, "babab", `out-of-alphabet ${ch} -> babab`);
-    assert.equal(coerce1(ch.repeat(5)).exact, false);
+    assert.equal(coerceQuint(ch.repeat(5)).quint, "babab", `out-of-alphabet ${ch} -> babab`);
+    assert.equal(coerceQuint(ch.repeat(5)).exact, false);
   }
 });
 
@@ -170,12 +170,12 @@ test("randomWordPair / randomWord10 return real clean dictionary words", () => {
 
 test("suggest coerces 5- and 10/11-letter input to canonical proquints", () => {
   assert.deepEqual(suggest("vital"), {
-    id: ((decode1("vital") << 16) | decode1("vital")) >>> 0,
+    id: ((decodeQuint("vital") << 16) | decodeQuint("vital")) >>> 0,
     label: "vital-vital",
     exact: true,
   });
   const sym = suggest("robot");
-  assert.equal(sym.id, ((decode1("robot") << 16) | decode1("robot")) >>> 0);
+  assert.equal(sym.id, ((decodeQuint("robot") << 16) | decodeQuint("robot")) >>> 0);
   assert.ok(isSymmetric(sym.id));
   assert.equal(decode(sym.label), sym.id);
   assert.deepEqual(suggest("humanrobot"), coerce("humanrobot"));

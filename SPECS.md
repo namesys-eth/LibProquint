@@ -12,19 +12,21 @@ a 1000×1000 SVG badge and base64 `tokenURI` JSON with byte-level traits.
 ```solidity
 library LibProquint {
     error InvalidCharacter();
+    error InvalidDNSName();
 
     uint128 internal constant CONSONANT_MASK;  // b d f g h j k l m n p r s t v z
     uint128 internal constant VOWEL_MASK;      // a i o u
 
-    function encode1(bytes2 id) internal pure returns (bytes5 quint);
+    function encodeQuint(bytes2 id) internal pure returns (bytes5 quint);
     function encode(bytes4 id) internal pure returns (bytes11 label);
-    function decode1(bytes5 input) internal pure returns (bytes2 half);
+    function decodeQuint(bytes5 input) internal pure returns (bytes2 half);
     function decode(bytes11 input) internal pure returns (bytes4 id);
     function isSymmetric(bytes4 id) internal pure returns (bool);
     function normalize(bytes4 id) internal pure returns (bytes4);
-    function hashID(bytes4 id) internal pure returns (bytes11 label, bytes32 node);
-    function namehash4(bytes4 id) internal pure returns (bytes32 node);
+    function hashId(bytes4 id) internal pure returns (bytes11 label, bytes32 node);
+    function namehashId(bytes4 id) internal pure returns (bytes32 node);
     function namehash(bytes11 label) internal pure returns (bytes32 node);
+    function namehash(bytes memory dns) internal pure returns (bytes32 node);
 }
 
 library LibIdenticon {
@@ -59,10 +61,10 @@ A 16-bit half `n` encodes **MSB-first** as `4-2-4-2-4` bits:
     |con    |vo |con    |vo |con    |
     +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 
-`encode1(n)` = `C[n >> 12] || V[(n >> 10) & 3] || C[(n >> 6) & 0xf] || V[(n >> 4) & 3] || C[n & 0xf]`.
+`encodeQuint(n)` = `C[n >> 12] || V[(n >> 10) & 3] || C[(n >> 6) & 0xf] || V[(n >> 4) & 3] || C[n & 0xf]`.
 
 `encode(id)` normalizes the two 16-bit halves `hi = id[0:2]`, `lo = id[2:4]` (§4) and emits
-`encode1(min(hi, lo)) || "-" || encode1(max(hi, lo))`.
+`encodeQuint(min(hi, lo)) || "-" || encodeQuint(max(hi, lo))`.
 
 ### Upstream IPv4 Reference Vectors (Unnormalized vs Canonical)
 
@@ -96,7 +98,7 @@ A 16-bit half `n` encodes **MSB-first** as `4-2-4-2-4` bits:
 
 ## 5. Strict Validation
 
-- `decode1(input)` accepts exactly 5 bytes matching `C V C V C` (lowercase ASCII only).
+- `decodeQuint(input)` accepts exactly 5 bytes matching `C V C V C` (lowercase ASCII only).
 - `decode(input)` accepts exactly 11 bytes matching `C V C V C "-" C V C V C` (lowercase ASCII
   only, separator `0x2d` at index 5).
 - Any byte outside its slot's role set (`< 97`, `> 122`, out-of-alphabet lowercase letters,
@@ -107,17 +109,26 @@ A 16-bit half `n` encodes **MSB-first** as `4-2-4-2-4` bits:
 
 ## 6. Namehash
 
-- `namehash(label)` = `keccak256(bytes32(0) || keccak256(label))` (ERC-137 over empty parent).
-- `namehash4(id)` = `namehash(encode(id))`.
-- `hashID(id)` = `(encode(id), namehash(encode(id)))`.
+- `namehash(label)` (`bytes11`) = `keccak256(bytes32(0) || keccak256(label))` (ERC-137 over empty parent).
+- `namehashId(id)` (`bytes4`) = `namehash(encode(id))`.
+- `hashId(id)` = `(encode(id), namehash(encode(id)))`.
+- `namehash(dns)` (`bytes memory`) computes the recursive ERC-137 namehash over an ENSIP-10 DNS wire-format
+  name (`[len, ...labelBytes, ..., 0x00]`). Root `0x00` yields `bytes32(0)`. Empty, truncated,
+  unterminated, or trailing-byte inputs MUST revert `InvalidDNSName()`.
+- **Namespace convention**: the base identifier is always hyphenated `cvcvc-cvcvc` (never
+  `cvcvc.cvcvc` or `cvcvc.cvcvc.cvcvc`, keeping `.eth` and DNSSEC TLDs conflict-free).
+  `namehash(bytes memory)` preserves `-` and `.` as distinct separators so both hyphenated multi-quint
+  labels (`cvcvc-cvcvc-cvcvc`, …) and dotted sub-namespaces over the base block
+  (`cvcvc.cvcvc-cvcvc`, `q4.q3.cvcvc-cvcvc`, `sub.cvcvc-cvcvc.eth`) produce distinct,
+  unambiguous ERC-137 nodes.
 
 ## 7. Invariants
 
-- `decode1(encode1(h)) == h` for all `h: bytes2`.
+- `decodeQuint(encodeQuint(h)) == h` for all `h: bytes2`.
 - `decode(encode(id)) == normalize(id)` and `encode(id) == encode(normalize(id))` for all `id: bytes4`.
 - `normalize(id)` is idempotent, half-swap invariant, and guarantees `out[0:2] <= out[2:4]`.
 - `isSymmetric(id)` iff `id[0:2] == id[2:4]` iff `distance(id) == 0`.
-- `hashID(id)` equals `(encode(id), namehash4(id))`.
+- `hashId(id)` equals `(encode(id), namehashId(id))`.
 - All fixed-size return values have clean unused bits.
 
 ## 8. Identicon SVG & `tokenURI` Schema
@@ -167,13 +178,16 @@ Returns `data:application/json;base64,<json>` with:
 
 ## 9. Off-Chain TypeScript Contract
 
-- **Strict parity**: `encode1`, `encode`, `decode1`, `decode`, `isSymmetric`, `normalize`,
+- **Strict parity**: `encodeQuint`, `encode`, `decodeQuint`, `decode`, `isSymmetric`, `normalize`,
   `isPalindrome`, `leadingZeros`, `popcount`, `distance`, `traits`, `generate`, and `tokenURI`
-  match Solidity byte-for-byte. `decode1`/`decode` throw `InvalidCharacterError` on invalid
-  input. `isValidQuint` and `isValidLabel` are non-throwing strict predicates. (`namehash` and
-  `hashID` are Solidity-only.)
+  match Solidity byte-for-byte. `decodeQuint`/`decode` throw `InvalidCharacterError` on invalid
+  input. `isValidQuint` and `isValidLabel` are non-throwing strict predicates. `dnsEncode(name)`
+  encodes dot-separated names (base `cvcvc-cvcvc`, hyphenated multi-quint `cvcvc-cvcvc-cvcvc`,
+  or dotted sub-namespaces `cvcvc.cvcvc-cvcvc` / `sub.cvcvc-cvcvc.eth`) into ENSIP-10 DNS wire
+  format (`Uint8Array`), throwing `InvalidCharacterError` on empty labels or labels exceeding
+  255 UTF-8 bytes. (`namehash`, `namehashId`, and `hashId` are Solidity-only.)
 - **Unsigned 32-bit semantics**: numeric ID arguments are treated as unsigned `uint32`.
-- **Loose vanity coercion**: `coerce1` accepts 5 ASCII letters `[a-zA-Z]`; `coerce` accepts 10
+- **Lenient input mapping**: `coerceQuint` accepts 5 ASCII letters `[a-zA-Z]`; `coerce` accepts 10
   ASCII letters or `xxxxx-xxxxx`. Each letter maps through the alphabet index table
   (consonants `0..15`, vowels masked to `0..3`, out-of-alphabet letters to `0`), re-encodes
   canonically, and reports `exact = true` iff the input (case-insensitive, `-` optional for
@@ -187,5 +201,4 @@ Returns `data:application/json;base64,<json>` with:
 
 ## 10. Non-goals
 
-- Labels longer than two quints, multi-word namehash trees, dotted ENS names, or
-  pricing/registry logic.
+- Resolver/wildcard resolution policy, on-chain sub-namespace registries, and pricing logic.

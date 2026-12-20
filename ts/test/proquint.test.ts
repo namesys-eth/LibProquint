@@ -13,11 +13,12 @@ import upstream from "proquint";
 
 import {
   coerce,
-  coerce1,
+  coerceQuint,
   decode,
-  decode1,
+  decodeQuint,
+  dnsEncode,
   encode,
-  encode1,
+  encodeQuint,
   InvalidCharacterError,
   isSymmetric,
   isValidLabel,
@@ -48,8 +49,8 @@ const rev = (s: string) => [...s].reverse().join("");
 test("matches the Solidity vectors", () => {
   for (const { id, quint } of vectors.quints) {
     const n = Number(id);
-    assert.equal(encode1(n), quint, `encode1(${id})`);
-    assert.equal(decode1(quint), n, `decode1(${quint})`);
+    assert.equal(encodeQuint(n), quint, `encodeQuint(${id})`);
+    assert.equal(decodeQuint(quint), n, `decodeQuint(${quint})`);
   }
   for (const { id, normalized, isSymmetric: sym, label, node } of vectors.ids) {
     const n = Number(id);
@@ -61,12 +62,12 @@ test("matches the Solidity vectors", () => {
   }
 });
 
-test("exhaustive uint16 round-trip: decode1(encode1(n)) === n", () => {
+test("exhaustive uint16 round-trip: decodeQuint(encodeQuint(n)) === n", () => {
   const re = /^[bdfghjklmnprstvz][aiou][bdfghjklmnprstvz][aiou][bdfghjklmnprstvz]$/;
   for (let n = 0; n <= 0xffff; n++) {
-    const q = encode1(n);
-    assert.match(q, re, `encode1(0x${n.toString(16)}) must be a CVCVC quint`);
-    assert.equal(decode1(q), n, `round-trip 0x${n.toString(16)}`);
+    const q = encodeQuint(n);
+    assert.match(q, re, `encodeQuint(0x${n.toString(16)}) must be a CVCVC quint`);
+    assert.equal(decodeQuint(q), n, `round-trip 0x${n.toString(16)}`);
   }
 });
 
@@ -100,7 +101,7 @@ test("matches upstream proquint@0.0.1 (deoxxa/proquint) reversed per-quint", () 
   const b2 = Buffer.alloc(2);
   for (let n = 0; n <= 0xffff; n++) {
     b2.writeUInt16BE(n, 0);
-    assert.equal(encode1(n), rev(upstream.encode(b2)), `upstream uint16 0x${n.toString(16)}`);
+    assert.equal(encodeQuint(n), rev(upstream.encode(b2)), `upstream uint16 0x${n.toString(16)}`);
   }
   const b4 = Buffer.from([127, 0, 0, 1]);
   assert.equal(upstream.encode(b4), "basul-dabab");
@@ -115,20 +116,20 @@ test("matches upstream proquint@0.0.1 (deoxxa/proquint) reversed per-quint", () 
   }
 });
 
-test("decode1 rejects every non-role byte (0x00..0xff) at every position and emoji", () => {
+test("decodeQuint rejects every non-role byte (0x00..0xff) at every position and emoji", () => {
   for (let p = 0; p < 5; p++) {
     const allowed = p & 1 ? VOW : CONS;
     for (let b = 0; b <= 0xff; b++) {
       const ch = String.fromCharCode(b);
       const q = "babab".slice(0, p) + ch + "babab".slice(p + 1);
       if (allowed.includes(ch)) {
-        assert.doesNotThrow(() => decode1(q), `decode1 should accept byte 0x${b.toString(16)} at ${p}`);
+        assert.doesNotThrow(() => decodeQuint(q), `decodeQuint should accept byte 0x${b.toString(16)} at ${p}`);
       } else {
-        assert.throws(() => decode1(q), InvalidCharacterError, `decode1 should reject byte 0x${b.toString(16)} at ${p}`);
+        assert.throws(() => decodeQuint(q), InvalidCharacterError, `decodeQuint should reject byte 0x${b.toString(16)} at ${p}`);
       }
     }
   }
-  assert.throws(() => decode1("😀aba"), InvalidCharacterError);
+  assert.throws(() => decodeQuint("😀aba"), InvalidCharacterError);
 });
 
 test("decode rejects every non-role byte (0x00..0xff) at every position and emoji", () => {
@@ -147,21 +148,21 @@ test("decode rejects every non-role byte (0x00..0xff) at every position and emoj
   assert.throws(() => decode("babab-😀aba"), InvalidCharacterError);
 });
 
-test("decode1 rejects invalid characters at every position", () => {
+test("decodeQuint rejects invalid characters at every position", () => {
   const bad = ["\x00", "0", "`", "c", "y", "\u0080", "A", "-"];
   for (let p = 0; p < 5; p++) {
     for (const ch of bad) {
       const q = "babab".slice(0, p) + ch + "babab".slice(p + 1);
-      assert.throws(() => decode1(q), InvalidCharacterError, `decode1(${JSON.stringify(q)})`);
+      assert.throws(() => decodeQuint(q), InvalidCharacterError, `decodeQuint(${JSON.stringify(q)})`);
     }
   }
   // wrong role: vowel at a consonant slot, consonant at a vowel slot
   for (const q of ["aabab", "bbbab", "baaab", "babbb", "babaa"]) {
-    assert.throws(() => decode1(q), InvalidCharacterError, `decode1(${q})`);
+    assert.throws(() => decodeQuint(q), InvalidCharacterError, `decodeQuint(${q})`);
   }
   // wrong lengths
   for (const q of ["", "baba", "bababb", "babab-babab"]) {
-    assert.throws(() => decode1(q), InvalidCharacterError, `decode1(${JSON.stringify(q)})`);
+    assert.throws(() => decodeQuint(q), InvalidCharacterError, `decodeQuint(${JSON.stringify(q)})`);
   }
 });
 
@@ -192,7 +193,7 @@ test("decode rejects invalid characters at every position", () => {
 test("every valid character is accepted", () => {
   for (const c of CONS) {
     for (const v of VOW) {
-      assert.doesNotThrow(() => decode1(c + v + c + v + c));
+      assert.doesNotThrow(() => decodeQuint(c + v + c + v + c));
     }
   }
 });
@@ -221,7 +222,7 @@ test("relationship to Wilkerson's 2009 MSB-first spec", () => {
     assert.equal(specLabel(id), expected, `spec(${ip})`);
   }
   for (let n = 0; n <= 0xffff; n++) {
-    assert.equal(encode1(n), specQuint(n), `encode1(0x${n.toString(16)}) vs spec`);
+    assert.equal(encodeQuint(n), specQuint(n), `encodeQuint(0x${n.toString(16)}) vs spec`);
   }
   // Spec order is unnormalized high-then-low; ours is min-then-max (and alphabetical!).
   for (let k = 0; k < 1000; k++) {
@@ -238,14 +239,14 @@ const GARBAGE = "abcdefghijklmnopqrstuvwxyz-0123456789 !";
 const rnd = (n: number, alpha = LETTERS): string =>
   Array.from({ length: n }, () => alpha[crypto.getRandomValues(new Uint32Array(1))[0] % alpha.length]).join("");
 
-test("isValidQuint/isValidLabel agree with decode1/decode over 10k samples", () => {
+test("isValidQuint/isValidLabel agree with decodeQuint/decode over 10k samples", () => {
   for (let k = 0; k < 10000; k++) {
     // Mix: random uint16 encodings (valid) and garbage strings (mostly invalid).
-    const q = k & 1 ? encode1(k) : rnd(5, GARBAGE);
+    const q = k & 1 ? encodeQuint(k) : rnd(5, GARBAGE);
     const l = k & 1 ? encode(k * 0x01234567) : rnd(11, GARBAGE);
     let quintOk = true;
     try {
-      decode1(q);
+      decodeQuint(q);
     } catch {
       quintOk = false;
     }
@@ -260,13 +261,13 @@ test("isValidQuint/isValidLabel agree with decode1/decode over 10k samples", () 
   }
 });
 
-test("coerce1/coerce are idempotent over 10k random inputs", () => {
+test("coerceQuint/coerce are idempotent over 10k random inputs", () => {
   for (let k = 0; k < 10000; k++) {
-    const c1 = coerce1(rnd(5));
-    const c1b = coerce1(c1.quint);
+    const c1 = coerceQuint(rnd(5));
+    const c1b = coerceQuint(c1.quint);
     assert.equal(c1b.quint, c1.quint);
     assert.equal(c1b.id, c1.id);
-    assert.equal(c1b.exact, true, `coerce1(${c1.quint}).exact`);
+    assert.equal(c1b.exact, true, `coerceQuint(${c1.quint}).exact`);
 
     const input = k & 1 ? `${rnd(5)}-${rnd(5)}` : rnd(10);
     const c = coerce(input);
@@ -274,5 +275,28 @@ test("coerce1/coerce are idempotent over 10k random inputs", () => {
     assert.equal(cb.label, c.label);
     assert.equal(cb.id, c.id);
     assert.equal(cb.exact, true, `coerce(${c.label}).exact`);
+  }
+});
+
+test("dnsEncode produces ENSIP-10 DNS wire format and rejects invalid names", () => {
+  assert.deepEqual(dnsEncode(""), new Uint8Array([0]));
+  assert.deepEqual(
+    dnsEncode("babad-lusab"),
+    new Uint8Array([11, ...Buffer.from("babad-lusab"), 0]),
+  );
+  assert.deepEqual(
+    dnsEncode("vital-babad-lusab"),
+    new Uint8Array([17, ...Buffer.from("vital-babad-lusab"), 0]),
+  );
+  assert.deepEqual(
+    dnsEncode("vital.babad-lusab"),
+    new Uint8Array([5, ...Buffer.from("vital"), 11, ...Buffer.from("babad-lusab"), 0]),
+  );
+  assert.deepEqual(
+    dnsEncode("vital.babad-lusab.eth"),
+    new Uint8Array([5, ...Buffer.from("vital"), 11, ...Buffer.from("babad-lusab"), 3, ...Buffer.from("eth"), 0]),
+  );
+  for (const bad of [".a", "a.", "a..b", "a".repeat(256)]) {
+    assert.throws(() => dnsEncode(bad), InvalidCharacterError, `dnsEncode(${bad.length} chars)`);
   }
 });

@@ -5,7 +5,7 @@
 // `cvcvc-cvcvc` 10-letter words (`WORDS_10`), plus lenient coercion for arbitrary 5/10-letter
 // vanity input (e.g. "hello-world" -> canonical proquint).
 
-import { coerce, coerce1, decode, decode1, encode, isValidLabel, isValidQuint, normalize } from "./proquint.ts";
+import { coerce, coerceQuint, decode, decodeQuint, encode, isValidLabel, isValidQuint, normalize } from "./proquint.ts";
 import dict from "./data/dict.json" with { type: "json" };
 
 /** Word-list provenance (see `build-dict.ts`). */
@@ -35,8 +35,8 @@ export function isCleanWord(word: string): boolean {
 
 /** Random pair of clean 5-letter `cvcvc` words as a canonical proquint. */
 export function randomWordPair(): { id: number; label: string } {
-  const a = decode1(pick(CLEAN_5));
-  const b = decode1(pick(CLEAN_5));
+  const a = decodeQuint(pick(CLEAN_5));
+  const b = decodeQuint(pick(CLEAN_5));
   const id = normalize(((a << 16) | b) >>> 0);
   return { id, label: encode(id) };
 }
@@ -56,7 +56,7 @@ export function randomWord10(): { id: number; label: string } {
  */
 export function suggest(input: string): { id: number; label: string; exact: boolean } {
   if (input.length === 5) {
-    const c = coerce1(input);
+    const c = coerceQuint(input);
     return { id: ((c.id << 16) | c.id) >>> 0, label: `${c.quint}-${c.quint}`, exact: c.exact };
   }
   return coerce(input);
